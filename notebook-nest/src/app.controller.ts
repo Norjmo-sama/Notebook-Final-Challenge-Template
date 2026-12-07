@@ -1,5 +1,6 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseGuards, Req } from '@nestjs/common';
 import { AppService } from './app.service.js';
+import { FirebaseAuthGuard } from './auth/firebase-auth.guard.js';
 
 @Controller()
 export class AppController {
@@ -8,5 +9,11 @@ export class AppController {
   @Get()
   getHello(): string {
     return this.appService.getHello();
+  }
+
+  @Get('authed')
+  @UseGuards(FirebaseAuthGuard)
+  getAuthed(@Req() req: any) {
+    return req.user;
   }
 }
