@@ -14,6 +14,6 @@ export class AppController {
   @Get('authed')
   @UseGuards(FirebaseAuthGuard)
   getAuthed(@Req() req: any) {
-    return req.user;
+    return 'Hello World';
   }
 }
