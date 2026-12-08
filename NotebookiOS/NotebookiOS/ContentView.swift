@@ -2,60 +2,36 @@
 //  ContentView.swift
 //  NotebookiOS
 //
-//  Created by Morgan Pritchard on 11/29/26.
+//  Shows the login, create-account or home screen depending on whether
+//  someone is signed in.
 //
 
 import SwiftUI
-import SwiftData
+import FirebaseAuth
 
 struct ContentView: View {
-    @Environment(\.modelContext) private var modelContext
-    @Query private var items: [Item]
+    @State private var isSignedIn = false
+    @State private var email: String?
+    @State private var showRegister = false
 
     var body: some View {
-        NavigationSplitView {
-            List {
-                ForEach(items) { item in
-                    NavigationLink {
-                        Text("Item at \(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))")
-                    } label: {
-                        Text(item.timestamp, format: Date.FormatStyle(date: .numeric, time: .standard))
-                    }
-                }
-                .onDelete(perform: deleteItems)
-            }
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    EditButton()
-                }
-                ToolbarItem {
-                    Button(action: addItem) {
-                        Label("Add Item", systemImage: "plus")
-                    }
-                }
-            }
-        } detail: {
-            Text("Select an item")
-        }
-    }
-
-    private func addItem() {
-        withAnimation {
-            let newItem = Item(timestamp: Date())
-            modelContext.insert(newItem)
-        }
-    }
-
-    private func deleteItems(offsets: IndexSet) {
-        withAnimation {
-            for index in offsets {
-                modelContext.delete(items[index])
+        Group {
+            if isSignedIn {
+                HomeView(email: email, onSignedOut: refreshUser)
+            } else if showRegister {
+                RegisterView(onBackToLogin: { showRegister = false }, onSignedIn: refreshUser)
+            } else {
+                LoginView(onCreateAccount: { showRegister = true }, onSignedIn: refreshUser)
             }
         }
+        // Firebase restores a saved session when the app reopens
+        .onAppear(perform: refreshUser)
     }
-}
 
-#Preview {
-    ContentView()
-        .modelContainer(for: Item.self, inMemory: true)
+    private func refreshUser() {
+        let user = Auth.auth().currentUser
+        isSignedIn = user != nil
+        email = user?.email
+        if isSignedIn { showRegister = false }
+    }
 }
