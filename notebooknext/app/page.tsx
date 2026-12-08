@@ -26,7 +26,7 @@ export default function LoginPage() {
       await signInWithEmailAndPassword(auth, email, password);
 
       // Redirect after successful login
-      router.push("/authed");
+      router.push("/notes");
     } catch {
       setError("Wrong email or password.");
     } finally {

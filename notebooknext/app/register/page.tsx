@@ -40,7 +40,7 @@ export default function RegisterPage() {
       // Create Firebase account and sign in
       await createUserWithEmailAndPassword(auth, email, password);
 
-      router.push("/authed");
+      router.push("/notes");
     } catch (err) {
       const code = (err as { code?: string }).code;
 
