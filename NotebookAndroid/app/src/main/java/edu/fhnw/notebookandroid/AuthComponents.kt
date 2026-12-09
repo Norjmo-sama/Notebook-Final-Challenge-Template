@@ -38,14 +38,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Brand colors (match the web app)
 val BrandBlue = Color(0xFF3443D6)
 val ScreenBackground = Color(0xFFF2F2F7)
 val TextPrimary = Color(0xFF1C1C1E)
 val TextSecondary = Color(0xFF6B6B70)
 val ErrorRed = Color(0xFFD70015)
 
-// Shared layout for the login and register screens: icon, title, subtitle, then the form
 @Composable
 fun AuthLayout(subtitle: String, content: @Composable ColumnScope.() -> Unit) {
     Box(
@@ -53,7 +51,7 @@ fun AuthLayout(subtitle: String, content: @Composable ColumnScope.() -> Unit) {
             .fillMaxSize()
             .background(ScreenBackground)
             .systemBarsPadding()
-            .imePadding(), // move up when the keyboard opens
+            .imePadding(),
         contentAlignment = Alignment.Center
     ) {
         Column(
@@ -80,7 +78,6 @@ fun AuthLayout(subtitle: String, content: @Composable ColumnScope.() -> Unit) {
     }
 }
 
-// The white rounded card that groups the text fields
 @Composable
 fun FieldCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
@@ -97,7 +94,6 @@ fun FieldDivider() {
     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color(0xFFE5E5EA))
 }
 
-// One text field inside the card. Password fields can show an eye toggle.
 @Composable
 fun CardTextField(
     value: String,

@@ -19,7 +19,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            // dynamicColor = false keeps our brand colors instead of the phone's wallpaper colors
             NotebookAndroidTheme(dynamicColor = false) {
                 PocketNotebookApp()
             }
@@ -27,7 +26,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** What the note editor is open for, if anything. */
 sealed interface EditorTarget {
     data object New : EditorTarget
     data class Existing(val note: Note) : EditorTarget
@@ -36,12 +34,10 @@ sealed interface EditorTarget {
 @Composable
 fun PocketNotebookApp() {
     val auth = remember { FirebaseAuth.getInstance() }
-    // currentUser is restored automatically when the app reopens (session persistence)
     var user by remember { mutableStateOf(auth.currentUser) }
     var showRegister by remember { mutableStateOf(false) }
     var editorTarget by remember { mutableStateOf<EditorTarget?>(null) }
 
-    // Listen for sign-in / sign-out and switch screens
     DisposableEffect(auth) {
         val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
             user = firebaseAuth.currentUser
@@ -54,7 +50,6 @@ fun PocketNotebookApp() {
     val target = editorTarget
     when {
         user != null && target != null ->
-            // key() gives each note a fresh editor
             key(target) {
                 NoteEditorScreen(
                     note = (target as? EditorTarget.Existing)?.note,
