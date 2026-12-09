@@ -17,7 +17,7 @@ struct ContentView: View {
     var body: some View {
         Group {
             if isSignedIn {
-                HomeView(email: email, onSignedOut: refreshUser)
+                NotesView(onSignedOut: refreshUser)
             } else if showRegister {
                 RegisterView(onBackToLogin: { showRegister = false }, onSignedIn: refreshUser)
             } else {
