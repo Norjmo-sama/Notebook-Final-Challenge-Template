@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
-import type { Note } from "@/lib/notesApi";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { photoUrl, type Note } from "@/lib/notesApi";
+import { resizeImage } from "@/lib/resizeImage";
 import { colorHex, DEFAULT_NOTE_COLOR, NOTE_COLORS, type NoteColor } from "@/lib/noteColors";
 
 export type NoteEditorValues = {
@@ -11,12 +12,17 @@ export type NoteEditorValues = {
   pinned: boolean;
 };
 
+export type PhotoChange = { type: "none" } | { type: "set"; image: Blob } | { type: "remove" };
+
+const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_UPLOAD_BYTES = 6 * 1024 * 1024;
+
 type NoteEditorProps = {
   note: Note | null;
   saving: boolean;
   deleting: boolean;
   error: string;
-  onSave: (values: NoteEditorValues) => void;
+  onSave: (values: NoteEditorValues, photo: PhotoChange) => void;
   onDelete: () => void;
   onClose: () => void;
 };
@@ -27,6 +33,21 @@ export default function NoteEditor({ note, saving, deleting, error, onSave, onDe
   const [color, setColor] = useState<NoteColor>(note?.color ?? DEFAULT_NOTE_COLOR);
   const [pinned, setPinned] = useState(note?.pinned ?? false);
   const [titleError, setTitleError] = useState("");
+
+  const [newPhoto, setNewPhoto] = useState<Blob | null>(null);
+  const [removeCurrent, setRemoveCurrent] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  const newPhotoUrl = useMemo(() => (newPhoto ? URL.createObjectURL(newPhoto) : null), [newPhoto]);
+  useEffect(() => {
+    return () => {
+      if (newPhotoUrl) URL.revokeObjectURL(newPhotoUrl);
+    };
+  }, [newPhotoUrl]);
+
+  const previewUrl = newPhotoUrl ?? (note?.photoId && !removeCurrent ? photoUrl(note.photoId) : null);
   const busy = saving || deleting;
 
   useEffect(() => {
@@ -44,7 +65,44 @@ export default function NoteEditor({ note, saving, deleting, error, onSave, onDe
       return;
     }
     setTitleError("");
-    onSave({ title: title.trim(), content, color, pinned });
+    const photo: PhotoChange = newPhoto
+      ? { type: "set", image: newPhoto }
+      : removeCurrent && note?.photoId
+        ? { type: "remove" }
+        : { type: "none" };
+    onSave({ title: title.trim(), content, color, pinned }, photo);
+  }
+
+  async function handlePhotoChosen(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    setPhotoError("");
+    if (!ACCEPTED_TYPES.includes(file.type)) {
+      setPhotoError("Choose a JPEG, PNG or WebP image.");
+      return;
+    }
+    setProcessingPhoto(true);
+    try {
+      const resized = await resizeImage(file);
+      if (resized.size > MAX_UPLOAD_BYTES) {
+        setPhotoError("That photo is too large (max 6 MB).");
+        return;
+      }
+      setNewPhoto(resized);
+      setRemoveCurrent(false);
+    } catch {
+      setPhotoError("Couldn't read that image.");
+    } finally {
+      setProcessingPhoto(false);
+    }
+  }
+
+  function handleRemovePhoto() {
+    setNewPhoto(null);
+    setRemoveCurrent(true);
+    setPhotoError("");
   }
 
   return (
@@ -64,6 +122,52 @@ export default function NoteEditor({ note, saving, deleting, error, onSave, onDe
         <h2 id="editor-heading" className="sr-only">
           {note ? "Edit note" : "New note"}
         </h2>
+
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPTED_TYPES.join(",")}
+          onChange={handlePhotoChosen}
+          className="hidden"
+        />
+        {previewUrl ? (
+          <div className="relative -mx-5 -mt-5 mb-4 overflow-hidden rounded-t-2xl">
+            <img src={previewUrl} alt="Note photo" className="h-44 w-full object-cover" />
+            <div className="absolute bottom-2 right-2 flex gap-2">
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                disabled={busy || processingPhoto}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-gray-900 shadow hover:bg-gray-50 disabled:opacity-50"
+              >
+                Change photo
+              </button>
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                disabled={busy || processingPhoto}
+                className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-red-700 shadow hover:bg-gray-50 disabled:opacity-50"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            disabled={busy || processingPhoto}
+            className="mb-4 flex w-full items-center justify-center gap-2 rounded-lg border-2 border-dashed border-black/15 py-4 text-sm font-semibold text-gray-700 hover:bg-black/5 disabled:opacity-50"
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <circle cx="9" cy="10" r="1.5" />
+              <path d="M21 16l-5-5-8 8" />
+            </svg>
+            {processingPhoto ? "Preparing photo…" : "Add photo"}
+          </button>
+        )}
+        {photoError && <p className="-mt-2 mb-3 text-xs text-red-700">{photoError}</p>}
 
         <button
           type="button"

@@ -6,9 +6,17 @@ import { useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
 import { useRequireAuth } from "@/lib/useRequireAuth";
-import { createNote, deleteNote, listNotes, updateNote, type Note } from "@/lib/notesApi";
+import {
+  createNote,
+  deleteNote,
+  listNotes,
+  removePhoto,
+  updateNote,
+  uploadPhoto,
+  type Note,
+} from "@/lib/notesApi";
 import NoteCard from "../components/NoteCard";
-import NoteEditor, { type NoteEditorValues } from "../components/NoteEditor";
+import NoteEditor, { type NoteEditorValues, type PhotoChange } from "../components/NoteEditor";
 
 type EditorState = { open: false } | { open: true; note: Note | null };
 
@@ -68,22 +76,32 @@ export default function NotesPage() {
     setEditor({ open: false });
   }
 
-  async function handleSave(values: NoteEditorValues) {
+  async function handleSave(values: NoteEditorValues, photo: PhotoChange) {
     if (!editor.open) return;
     setSaving(true);
     setEditorError("");
+
+    let saved: Note;
     try {
-      if (editor.note) {
-        await updateNote(editor.note._id, values);
-      } else {
-        await createNote(values);
-      }
-      closeEditor();
-      await loadNotes();
+      saved = editor.note ? await updateNote(editor.note._id, values) : await createNote(values);
     } catch (err) {
       setEditorError(err instanceof Error ? err.message : "Couldn't save the note.");
+      setSaving(false);
+      return;
+    }
+
+    try {
+      if (photo.type === "set") await uploadPhoto(saved._id, photo.image);
+      if (photo.type === "remove") await removePhoto(saved._id);
+      closeEditor();
+    } catch (err) {
+      setEditor({ open: true, note: saved });
+      setEditorError(
+        `Note saved, but the photo couldn't be updated: ${err instanceof Error ? err.message : "unknown error"}`,
+      );
     } finally {
       setSaving(false);
+      await loadNotes();
     }
   }
 
