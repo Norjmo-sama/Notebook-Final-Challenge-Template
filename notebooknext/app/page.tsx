@@ -25,7 +25,6 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, email, password);
 
-      // Redirect after successful login
       router.push("/notes");
     } catch {
       setError("Wrong email or password.");
@@ -76,7 +75,6 @@ export default function LoginPage() {
             />
           </div>
 
-          {/* Password */}
           <div>
             <label
               htmlFor="password"
@@ -120,7 +118,6 @@ export default function LoginPage() {
             )}
           </div>
 
-          {/* Login Button */}
           <button
             type="submit"
             disabled={loading}
