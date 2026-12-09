@@ -1,5 +1,19 @@
 package edu.fhnw.notebookandroid
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,8 +70,49 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+
+    var savedNote by remember { mutableStateOf(note) }
+
+    var newPhoto by remember { mutableStateOf<ByteArray?>(null) }
+    var newPhotoPreview by remember { mutableStateOf<ImageBitmap?>(null) }
+    var removeCurrentPhoto by remember { mutableStateOf(false) }
+    var preparingPhoto by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val busy = saving || deleting
+    val busy = saving || deleting || preparingPhoto
+    val currentPhotoId = savedNote?.photoId?.takeIf { !removeCurrentPhoto }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        preparingPhoto = true
+        error = null
+        scope.launch {
+            try {
+                val jpeg = withContext(Dispatchers.Default) { PhotoPrep.prepare(context, uri) }
+                if (jpeg.size > NotesApi.MAX_PHOTO_BYTES) {
+                    error = "That photo is too large (max 6 MB)."
+                } else {
+                    newPhoto = jpeg
+                    newPhotoPreview = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size)?.asImageBitmap()
+                    removeCurrentPhoto = false
+                }
+            } catch (e: Exception) {
+                error = "Couldn't read that image."
+            } finally {
+                preparingPhoto = false
+            }
+        }
+    }
+
+    fun pickPhoto() {
+        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+    }
+
+    fun removePhoto() {
+        newPhoto = null
+        newPhotoPreview = null
+        removeCurrentPhoto = true
+    }
 
     BackHandler(enabled = !busy, onBack = onClose)
 
@@ -70,12 +125,26 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
         error = null
         saving = true
         scope.launch {
-            try {
-                if (note != null) NotesApi.updateNote(note.id, trimmedTitle, content, color, pinned)
+            val saved = try {
+                val existing = savedNote
+                if (existing != null) NotesApi.updateNote(existing.id, trimmedTitle, content, color, pinned)
                 else NotesApi.createNote(trimmedTitle, content, color, pinned)
-                onClose()
             } catch (e: Exception) {
                 error = e.message ?: "Couldn't save the note."
+                saving = false
+                return@launch
+            }
+            savedNote = saved
+
+            try {
+                val photo = newPhoto
+                when {
+                    photo != null -> NotesApi.uploadPhoto(saved.id, photo)
+                    removeCurrentPhoto && saved.photoId != null -> NotesApi.removePhoto(saved.id)
+                }
+                onClose()
+            } catch (e: Exception) {
+                error = "Note saved, but the photo couldn't be updated: ${e.message}"
             } finally {
                 saving = false
             }
@@ -83,11 +152,11 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
     }
 
     fun delete() {
-        if (note == null) return
+        val existing = savedNote ?: return
         deleting = true
         scope.launch {
             try {
-                NotesApi.deleteNote(note.id)
+                NotesApi.deleteNote(existing.id)
                 onClose()
             } catch (e: Exception) {
                 error = e.message ?: "Couldn't delete the note."
@@ -122,7 +191,7 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = TextPrimary)
             }
             Spacer(Modifier.weight(1f))
-            if (note != null) {
+            if (savedNote != null) {
                 IconButton(onClick = { showDeleteDialog = true }, enabled = !busy) {
                     Icon(painterResource(R.drawable.ic_delete), contentDescription = "Delete note", tint = ErrorRed)
                 }
@@ -134,6 +203,52 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold
                 )
+            }
+        }
+
+        val preview = newPhotoPreview
+        if (preview != null || currentPhotoId != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(180.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            ) {
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = "Note photo",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else if (currentPhotoId != null) {
+                    RemoteImage(
+                        url = NotesApi.photoUrl(currentPhotoId),
+                        contentDescription = "Note photo",
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(8.dp)
+                ) {
+                    PhotoActionButton("Change photo", TextPrimary, enabled = !busy) { pickPhoto() }
+                    PhotoActionButton("Remove", ErrorRed, enabled = !busy) { removePhoto() }
+                }
+            }
+        } else {
+            OutlinedButton(
+                onClick = { pickPhoto() },
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+            ) {
+                Text(if (preparingPhoto) "Preparing photo…" else "Add photo", color = TextPrimary)
             }
         }
 
@@ -225,5 +340,18 @@ private fun ColorSwatch(option: NoteColorOption, selected: Boolean, onSelect: ()
             .semantics { contentDescription = option.label }
     ) {
         if (selected) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+    }
+}
+
+@Composable
+private fun PhotoActionButton(label: String, textColor: Color, enabled: Boolean, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(8.dp),
+        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(containerColor = Color.White),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+    ) {
+        Text(label, color = textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
