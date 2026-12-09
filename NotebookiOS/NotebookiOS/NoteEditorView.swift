@@ -13,6 +13,8 @@ struct NoteEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title: String
     @State private var content: String
+    @State private var color: NoteColor
+    @State private var pinned: Bool
     @State private var isSaving = false
     @State private var isDeleting = false
     @State private var errorMessage: String?
@@ -22,6 +24,8 @@ struct NoteEditorView: View {
         self.note = note
         _title = State(initialValue: note?.title ?? "")
         _content = State(initialValue: note?.content ?? "")
+        _color = State(initialValue: note?.color ?? .default)
+        _pinned = State(initialValue: note?.pinned ?? false)
     }
 
     private var isBusy: Bool { isSaving || isDeleting }
@@ -31,6 +35,19 @@ struct NoteEditorView: View {
             VStack(alignment: .leading, spacing: 12) {
                 TextField("Title", text: $title, axis: .vertical)
                     .font(.largeTitle.bold())
+
+                // Color and Pinned
+                HStack(spacing: 10) {
+                    ForEach(NoteColor.allCases) { option in
+                        ColorSwatch(option: option, isSelected: option == color) {
+                            color = option
+                        }
+                    }
+                    Spacer()
+                    Toggle("Pinned", isOn: $pinned)
+                        .fixedSize()
+                        .tint(Theme.brand)
+                }
 
                 if let errorMessage {
                     Text(errorMessage)
@@ -53,6 +70,7 @@ struct NoteEditorView: View {
             }
             .padding(.horizontal, 20)
         }
+        .background(color.color.ignoresSafeArea()) // the editor reflects the selected color
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if note != nil {
@@ -103,7 +121,7 @@ struct NoteEditorView: View {
         Task {
             defer { isSaving = false }
             do {
-                let input = NoteInput(title: trimmedTitle, content: content)
+                let input = NoteInput(title: trimmedTitle, content: content, color: color, pinned: pinned)
                 if let note {
                     _ = try await NotesAPI.updateNote(id: note.id, input)
                 } else {
@@ -128,5 +146,33 @@ struct NoteEditorView: View {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+}
+
+/// One color circle. The selected color gets a dark ring and a check mark.
+private struct ColorSwatch: View {
+    let option: NoteColor
+    let isSelected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        Button(action: onSelect) {
+            Circle()
+                .fill(option.color)
+                .frame(width: 28, height: 28)
+                .overlay(
+                    Circle().stroke(isSelected ? Color.black : Color.black.opacity(0.15), lineWidth: isSelected ? 2.5 : 1)
+                )
+                .overlay {
+                    if isSelected {
+                        Image(systemName: "checkmark")
+                            .font(.caption.bold())
+                            .foregroundStyle(.black)
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(option.label)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
