@@ -1,0 +1,46 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Model } from 'mongoose';
+import { CreateNoteDto } from './dto/create-note.dto.js';
+import { UpdateNoteDto } from './dto/update-note.dto.js';
+import { Note, NoteDocument } from './schemas/note.schema.js';
+
+@Injectable()
+export class NotesService {
+  
+  constructor(@InjectModel(Note.name) private readonly noteModel: Model<NoteDocument>) {}
+
+  create(owner: string, dto: CreateNoteDto): Promise<NoteDocument> {
+    return this.noteModel.create({ ...dto, owner });
+  }
+
+  findAll(owner: string): Promise<NoteDocument[]> {
+    return this.noteModel.find({ owner }).sort({ updatedAt: -1 }).exec();
+  }
+
+  async findOne(id: string, owner: string): Promise<NoteDocument> {
+    this.assertValidId(id);
+    const note = await this.noteModel.findOne({ _id: id, owner }).exec();
+    if (!note) throw new NotFoundException('Note not found');
+    return note;
+  }
+
+  async update(id: string, owner: string, dto: UpdateNoteDto): Promise<NoteDocument> {
+    this.assertValidId(id);
+    const note = await this.noteModel
+      .findOneAndUpdate({ _id: id, owner }, dto, { returnDocument: 'after', runValidators: true })
+      .exec();
+    if (!note) throw new NotFoundException('Note not found');
+    return note;
+  }
+
+  async remove(id: string, owner: string): Promise<void> {
+    this.assertValidId(id);
+    const note = await this.noteModel.findOneAndDelete({ _id: id, owner }).exec();
+    if (!note) throw new NotFoundException('Note not found');
+  }
+
+  private assertValidId(id: string): void {
+    if (!isValidObjectId(id)) throw new NotFoundException('Note not found');
+  }
+}
