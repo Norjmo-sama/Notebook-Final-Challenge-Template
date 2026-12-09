@@ -44,8 +44,17 @@ fun NoteCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 40.dp)
         ) {
+            note.photoId?.let { photoId ->
+                RemoteImage(
+                    url = NotesApi.photoUrl(photoId),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(PHOTO_HEIGHT)
+                )
+            }
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = 40.dp)) {
             Text(
                 text = note.title,
                 fontSize = 16.sp,
@@ -64,13 +73,14 @@ fun NoteCard(
                 maxLines = 4,
                 overflow = TextOverflow.Ellipsis
             )
+            }
         }
 
         IconButton(
             onClick = onTogglePin,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
+                .padding(top = if (note.photoId != null) PHOTO_HEIGHT + 4.dp else 4.dp, end = 4.dp)
                 .size(40.dp)
         ) {
             Icon(
@@ -81,3 +91,5 @@ fun NoteCard(
         }
     }
 }
+
+private val PHOTO_HEIGHT = 110.dp

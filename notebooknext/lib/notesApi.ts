@@ -8,6 +8,7 @@ export type Note = {
   content: string;
   color: NoteColor;
   pinned: boolean;
+  photoId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -26,10 +27,11 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (!user) throw new Error("You're not logged in.");
 
   const token = await user.getIdToken();
+  const isJson = typeof options.body === "string";
   const response = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
-      "Content-Type": "application/json",
+      ...(isJson ? { "Content-Type": "application/json" } : {}),
       Authorization: `Bearer ${token}`,
       ...options.headers,
     },
@@ -56,3 +58,13 @@ export const updateNote = (id: string, input: Partial<NoteInput>) =>
   apiFetch<Note>(`/notes/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 
 export const deleteNote = (id: string) => apiFetch<void>(`/notes/${id}`, { method: "DELETE" });
+
+export function uploadPhoto(noteId: string, image: Blob) {
+  const form = new FormData();
+  form.append("photo", image, "photo.jpg");
+  return apiFetch<Note>(`/notes/${noteId}/photo`, { method: "POST", body: form });
+}
+
+export const removePhoto = (noteId: string) => apiFetch<Note>(`/notes/${noteId}/photo`, { method: "DELETE" });
+
+export const photoUrl = (photoId: string) => `${API_URL}/photos/${photoId}`;

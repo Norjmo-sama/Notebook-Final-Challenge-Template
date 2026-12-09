@@ -2,17 +2,13 @@
 //  AuthComponents.swift
 //  NotebookiOS
 //
-//  Shared pieces for the login and create-account screens.
-//
 
 import SwiftUI
 
 enum Theme {
-    /// Brand color for buttons and links (from Assets.xcassets)
     static let brand = Color("purple2")
 }
 
-/// Icon, title and subtitle centered on the screen, with the form underneath.
 struct AuthLayout<Content: View>: View {
     let title: String
     let subtitle: String
@@ -48,7 +44,6 @@ struct AuthLayout<Content: View>: View {
     }
 }
 
-/// The white rounded card that groups the text fields.
 struct FieldCard<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -81,7 +76,6 @@ struct EmailRow: View {
     }
 }
 
-/// A password field that can show or hide its text. The eye button is optional.
 struct PasswordRow: View {
     let placeholder: String
     @Binding var text: String
@@ -130,7 +124,6 @@ struct ErrorText: View {
     }
 }
 
-/// Full-width brand button with a spinner while loading.
 struct PrimaryButton: View {
     let title: String
     let isLoading: Bool

@@ -21,6 +21,9 @@ export class Note {
   @Prop({ default: false })
   pinned: boolean;
 
+  @Prop({ type: String, default: null })
+  photoId: string | null;
+
   createdAt: Date;
   updatedAt: Date;
 }

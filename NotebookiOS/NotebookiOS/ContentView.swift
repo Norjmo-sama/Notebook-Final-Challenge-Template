@@ -2,9 +2,6 @@
 //  ContentView.swift
 //  NotebookiOS
 //
-//  Shows the login, create-account or home screen depending on whether
-//  someone is signed in.
-//
 
 import SwiftUI
 import FirebaseAuth
@@ -24,7 +21,6 @@ struct ContentView: View {
                 LoginView(onCreateAccount: { showRegister = true }, onSignedIn: refreshUser)
             }
         }
-        // Firebase restores a saved session when the app reopens
         .onAppear(perform: refreshUser)
     }
 
