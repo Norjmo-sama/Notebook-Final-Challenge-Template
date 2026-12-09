@@ -15,7 +15,7 @@ export class NotesService {
   }
 
   findAll(owner: string): Promise<NoteDocument[]> {
-    return this.noteModel.find({ owner }).sort({ updatedAt: -1 }).exec();
+    return this.noteModel.find({ owner }).sort({ pinned: -1, updatedAt: -1 }).exec();
   }
 
   async findOne(id: string, owner: string): Promise<NoteDocument> {
@@ -27,8 +27,9 @@ export class NotesService {
 
   async update(id: string, owner: string, dto: UpdateNoteDto): Promise<NoteDocument> {
     this.assertValidId(id);
+    const changes = Object.fromEntries(Object.entries(dto).filter(([, value]) => value !== undefined));
     const note = await this.noteModel
-      .findOneAndUpdate({ _id: id, owner }, dto, { returnDocument: 'after', runValidators: true })
+      .findOneAndUpdate({ _id: id, owner }, { $set: changes }, { returnDocument: 'after', runValidators: true })
       .exec();
     if (!note) throw new NotFoundException('Note not found');
     return note;

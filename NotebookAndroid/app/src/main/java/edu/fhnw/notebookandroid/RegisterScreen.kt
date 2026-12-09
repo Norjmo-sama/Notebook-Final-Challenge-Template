@@ -63,7 +63,6 @@ fun RegisterScreen(onBackToLogin: () -> Unit) {
             text = if (loading) "Creating account…" else "Create account",
             enabled = !loading
         ) {
-            // Validate before calling Firebase
             val trimmedEmail = email.trim()
             error = when {
                 trimmedEmail.isEmpty() -> "Please enter your email address."
@@ -75,7 +74,7 @@ fun RegisterScreen(onBackToLogin: () -> Unit) {
 
             loading = true
             FirebaseAuth.getInstance()
-                .createUserWithEmailAndPassword(trimmedEmail, password) // also signs the user in
+                .createUserWithEmailAndPassword(trimmedEmail, password)
                 .addOnCompleteListener { task ->
                     loading = false
                     if (!task.isSuccessful) {

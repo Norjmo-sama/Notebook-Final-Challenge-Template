@@ -22,13 +22,11 @@ export default function RegisterPage() {
     e.preventDefault();
     setError("");
 
-    // Validate password length
     if (password.length < 6) {
       setError("Password must be at least 6 characters.");
       return;
     }
 
-    // Validate password confirmation
     if (password !== confirmPassword) {
       setError("Passwords don't match.");
       return;
@@ -37,7 +35,6 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      // Create Firebase account and sign in
       await createUserWithEmailAndPassword(auth, email, password);
 
       router.push("/notes");
@@ -67,7 +64,6 @@ export default function RegisterPage() {
     <main className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
       <div className="w-full max-w-sm rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
 
-        {/* Logo */}
         <div className="flex items-center gap-2">
           <Image
             src="/pocket-notebook-logo.svg"
@@ -80,7 +76,6 @@ export default function RegisterPage() {
           </span>
         </div>
 
-        {/* Heading */}
         <h1 className="mt-4 text-2xl font-bold text-gray-900">
           Create account
         </h1>
@@ -89,10 +84,8 @@ export default function RegisterPage() {
           Start keeping your notes in one place.
         </p>
 
-        {/* Registration Form */}
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
 
-          {/* Email */}
           <div>
             <label
               htmlFor="email"
@@ -112,7 +105,6 @@ export default function RegisterPage() {
             />
           </div>
 
-          {/* Password */}
           <div>
             <label
               htmlFor="password"
@@ -145,7 +137,6 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          {/* Confirm Password */}
           <div>
             <label
               htmlFor="confirmPassword"
@@ -166,7 +157,6 @@ export default function RegisterPage() {
             />
           </div>
 
-          {/* Error Message */}
           {error && (
             <p
               role="alert"
@@ -176,7 +166,6 @@ export default function RegisterPage() {
             </p>
           )}
 
-          {/* Submit */}
           <button
             type="submit"
             disabled={loading}

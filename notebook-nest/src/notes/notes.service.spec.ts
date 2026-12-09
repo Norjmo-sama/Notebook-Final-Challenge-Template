@@ -5,13 +5,11 @@ import { NotesService } from './notes.service.js';
 import type { NoteDocument } from './schemas/note.schema.js';
 
 const OWNER = 'user-123';
-const NOTE_ID = '507f1f77bcf86cd799439011'; // a valid MongoDB ObjectId
+const NOTE_ID = '507f1f77bcf86cd799439011';
 const note = { _id: NOTE_ID, owner: OWNER, title: 'Title', content: 'Body' };
 
-/** Mongoose queries end with .exec(), so the fake returns an object with exec(). */
 const query = <T>(result: T) => ({ exec: vi.fn().mockResolvedValue(result) });
 
-/** A fake Mongoose model, so the tests never touch a real database. */
 function createFakeModel() {
   return {
     create: vi.fn(),
@@ -42,14 +40,14 @@ describe('NotesService', () => {
   });
 
   describe('findAll', () => {
-    it("only searches the user's own notes, newest first", async () => {
+    it("only searches the user's own notes, pinned first then newest", async () => {
       const sort = vi.fn().mockReturnValue(query([note]));
       model.find.mockReturnValue({ sort });
 
       const result = await service.findAll(OWNER);
 
       expect(model.find).toHaveBeenCalledWith({ owner: OWNER });
-      expect(sort).toHaveBeenCalledWith({ updatedAt: -1 });
+      expect(sort).toHaveBeenCalledWith({ pinned: -1, updatedAt: -1 });
       expect(result).toEqual([note]);
     });
   });
@@ -85,10 +83,34 @@ describe('NotesService', () => {
 
       expect(model.findOneAndUpdate).toHaveBeenCalledWith(
         { _id: NOTE_ID, owner: OWNER },
-        { title: 'New title' },
+        { $set: { title: 'New title' } },
         expect.objectContaining({ returnDocument: 'after' }),
       );
       expect(result).toEqual(updated);
+    });
+
+    it('only changes the fields that were sent (pinning keeps title, content and color)', async () => {
+      model.findOneAndUpdate.mockReturnValue(query({ ...note, pinned: true }));
+
+      await service.update(NOTE_ID, OWNER, { pinned: true, title: undefined, color: undefined });
+
+      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: NOTE_ID, owner: OWNER },
+        { $set: { pinned: true } },
+        expect.anything(),
+      );
+    });
+
+    it('can change the color', async () => {
+      model.findOneAndUpdate.mockReturnValue(query({ ...note, color: 'blue' }));
+
+      await service.update(NOTE_ID, OWNER, { color: 'blue' });
+
+      expect(model.findOneAndUpdate).toHaveBeenCalledWith(
+        { _id: NOTE_ID, owner: OWNER },
+        { $set: { color: 'blue' } },
+        expect.anything(),
+      );
     });
 
     it("throws 404 when updating a note that isn't the user's", async () => {

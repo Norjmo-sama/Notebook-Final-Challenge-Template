@@ -2,6 +2,18 @@ package edu.fhnw.notebookandroid
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -33,11 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-/** Create a new note (note == null) or edit an existing one. */
 @Composable
 fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
     var title by remember { mutableStateOf(note?.title ?: "") }
     var content by remember { mutableStateOf(note?.content ?: "") }
+    var color by remember { mutableStateOf(note?.color ?: NoteColors.DEFAULT) }
+    var pinned by remember { mutableStateOf(note?.pinned ?: false) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -45,7 +59,6 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
     val busy = saving || deleting
 
-    // The phone's back gesture closes the editor
     BackHandler(enabled = !busy, onBack = onClose)
 
     fun save() {
@@ -58,9 +71,9 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
         saving = true
         scope.launch {
             try {
-                if (note != null) NotesApi.updateNote(note.id, trimmedTitle, content)
-                else NotesApi.createNote(trimmedTitle, content)
-                onClose() // back to the grid, which reloads
+                if (note != null) NotesApi.updateNote(note.id, trimmedTitle, content, color, pinned)
+                else NotesApi.createNote(trimmedTitle, content, color, pinned)
+                onClose()
             } catch (e: Exception) {
                 error = e.message ?: "Couldn't save the note."
             } finally {
@@ -84,7 +97,6 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
         }
     }
 
-    // Plain fields without boxes or underlines
     val plainColors = TextFieldDefaults.colors(
         focusedContainerColor = Color.Transparent,
         unfocusedContainerColor = Color.Transparent,
@@ -96,11 +108,10 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(NoteColors.colorFor(color))
             .systemBarsPadding()
             .imePadding()
     ) {
-        // Top bar: back on the left, delete + Save on the right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -130,6 +141,31 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
             Text(it, color = ErrorRed, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 20.dp))
         }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                NoteColors.all.forEach { option ->
+                    ColorSwatch(
+                        option = option,
+                        selected = option.id == color,
+                        onSelect = { color = option.id }
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Text("Pinned", fontSize = 14.sp, color = TextPrimary, modifier = Modifier.padding(end = 8.dp))
+            Switch(
+                checked = pinned,
+                onCheckedChange = { pinned = it },
+                colors = SwitchDefaults.colors(checkedTrackColor = BrandBlue),
+                modifier = Modifier.semantics { contentDescription = "Pinned" }
+            )
+        }
+
         TextField(
             value = title,
             onValueChange = { title = it },
@@ -154,7 +190,6 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
         )
     }
 
-    // Deleting requires confirmation (3.4)
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
@@ -170,5 +205,25 @@ fun NoteEditorScreen(note: Note?, onClose: () -> Unit) {
                 TextButton(onClick = { showDeleteDialog = false }) { Text("Cancel", color = BrandBlue) }
             }
         )
+    }
+}
+
+@Composable
+private fun ColorSwatch(option: NoteColorOption, selected: Boolean, onSelect: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .background(colorResource(option.colorRes))
+            .border(
+                width = if (selected) 2.5.dp else 1.dp,
+                color = if (selected) TextPrimary else Color.Black.copy(alpha = 0.15f),
+                shape = CircleShape
+            )
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
+            .semantics { contentDescription = option.label }
+    ) {
+        if (selected) Text("✓", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Converted from notebooknext/public/outline_pin.svg so the pin matches the web app -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="10dp"
+    android:height="16dp"
+    android:viewportWidth="298"
+    android:viewportHeight="466">
+    <path
+        android:fillColor="#5E6474"
+        android:fillType="evenOdd"
+        android:pathData="M 73.00 4.00 L 62.00 9.00 L 56.00 16.00 L 53.00 23.00 L 53.00 36.00 L 75.00 164.00 L 8.00 232.00 L 4.00 243.00 L 4.00 294.00 L 9.00 307.00 L 17.00 314.00 L 27.00 317.00 L 125.00 318.00 L 125.00 442.00 L 129.00 451.00 L 135.00 457.00 L 144.00 461.00 L 154.00 461.00 L 161.00 458.00 L 168.00 452.00 L 173.00 440.00 L 173.00 318.00 L 271.00 317.00 L 282.00 313.00 L 289.00 306.00 L 293.00 298.00 L 293.00 239.00 L 284.00 225.00 L 223.00 165.00 L 245.00 33.00 L 244.00 21.00 L 238.00 11.00 L 231.00 6.00 L 224.00 4.00 Z M 105.00 52.00 L 193.00 53.00 L 174.00 163.00 L 174.00 179.00 L 177.00 186.00 L 246.00 255.00 L 245.00 269.00 L 52.00 268.00 L 52.00 255.00 L 119.00 188.00 L 124.00 179.00 L 124.00 165.00 L 105.00 59.00 Z" />
+</vector>

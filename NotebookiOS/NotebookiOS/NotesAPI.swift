@@ -13,20 +13,37 @@ struct Note: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let content: String
+    let color: NoteColor
+    var pinned: Bool
     let createdAt: String
     let updatedAt: String
 
     // MongoDB calls the id "_id"
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case title, content, createdAt, updatedAt
+        case title, content, color, pinned, createdAt, updatedAt
+    }
+
+    /// Falls back to the default color / not pinned if a field is missing or unknown.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        title = try values.decode(String.self, forKey: .title)
+        content = try values.decodeIfPresent(String.self, forKey: .content) ?? ""
+        color = (try? values.decode(NoteColor.self, forKey: .color)) ?? .default
+        pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        createdAt = try values.decode(String.self, forKey: .createdAt)
+        updatedAt = try values.decode(String.self, forKey: .updatedAt)
     }
 }
 
 /// What we send when creating or updating a note. (No owner: the API takes it from the token.)
+/// Fields left as nil aren't sent, so NoteInput(pinned: true) only changes pinned.
 struct NoteInput: Encodable {
-    let title: String
-    let content: String
+    var title: String? = nil
+    var content: String? = nil
+    var color: NoteColor? = nil
+    var pinned: Bool? = nil
 }
 
 struct APIError: LocalizedError {
@@ -48,6 +65,11 @@ enum NotesAPI {
 
     static func updateNote(id: String, _ input: NoteInput) async throws -> Note {
         try decode(Note.self, from: try await send("/notes/\(id)", method: "PATCH", body: input))
+    }
+
+    /// Pin or unpin: sends only { "pinned": ... }, so everything else is kept.
+    static func setPinned(id: String, _ pinned: Bool) async throws -> Note {
+        try await updateNote(id: id, NoteInput(pinned: pinned))
     }
 
     static func deleteNote(id: String) async throws {
