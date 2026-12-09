@@ -2,10 +2,9 @@
 //  NoteEditorView.swift
 //  NotebookiOS
 //
-//  Create a new note (note == nil) or edit an existing one.
-//
 
 import SwiftUI
+import PhotosUI
 
 struct NoteEditorView: View {
     let note: Note?
@@ -20,23 +19,37 @@ struct NoteEditorView: View {
     @State private var errorMessage: String?
     @State private var showDeleteConfirmation = false
 
+    @State private var savedNote: Note?
+
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var newPhoto: Data?
+    @State private var newPhotoPreview: UIImage?
+    @State private var removeCurrentPhoto = false
+    @State private var isPreparingPhoto = false
+
     init(note: Note?) {
         self.note = note
         _title = State(initialValue: note?.title ?? "")
         _content = State(initialValue: note?.content ?? "")
         _color = State(initialValue: note?.color ?? .default)
         _pinned = State(initialValue: note?.pinned ?? false)
+        _savedNote = State(initialValue: note)
     }
 
-    private var isBusy: Bool { isSaving || isDeleting }
+    private var isBusy: Bool { isSaving || isDeleting || isPreparingPhoto }
+
+    private var currentPhotoId: String? {
+        removeCurrentPhoto ? nil : savedNote?.photoId
+    }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                photoSection
+
                 TextField("Title", text: $title, axis: .vertical)
                     .font(.largeTitle.bold())
 
-                // Color and Pinned
                 HStack(spacing: 10) {
                     ForEach(NoteColor.allCases) { option in
                         ColorSwatch(option: option, isSelected: option == color) {
@@ -55,7 +68,6 @@ struct NoteEditorView: View {
                         .foregroundStyle(.red)
                 }
 
-                // TextEditor has no placeholder, so show one behind it while it's empty
                 ZStack(alignment: .topLeading) {
                     if content.isEmpty {
                         Text("Start writing…")
@@ -70,10 +82,15 @@ struct NoteEditorView: View {
             }
             .padding(.horizontal, 20)
         }
-        .background(color.color.ignoresSafeArea()) // the editor reflects the selected color
+        .background(color.color.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task { await loadPickedPhoto(item) }
+        }
         .toolbar {
-            if note != nil {
+            if savedNote != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(role: .destructive) {
                         showDeleteConfirmation = true
@@ -96,7 +113,6 @@ struct NoteEditorView: View {
                 }
             }
         }
-        // Deleting requires confirmation (3.4)
         .confirmationDialog(
             "Delete this note?",
             isPresented: $showDeleteConfirmation,
@@ -106,6 +122,85 @@ struct NoteEditorView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This can't be undone.")
+        }
+    }
+
+    @ViewBuilder
+    private var photoSection: some View {
+        if newPhotoPreview != nil || currentPhotoId != nil {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let newPhotoPreview {
+                        Image(uiImage: newPhotoPreview).resizable().scaledToFill()
+                    } else if let currentPhotoId {
+                        AsyncImage(url: NotesAPI.photoURL(currentPhotoId)) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            Color.black.opacity(0.06)
+                        }
+                    }
+                }
+                .frame(height: 200)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .accessibilityLabel("Note photo")
+
+                HStack(spacing: 8) {
+                    PhotosPicker(selection: $pickerItem, matching: .images) {
+                        Text("Change photo")
+                    }
+                    .buttonStyle(PhotoActionStyle(textColor: .black))
+
+                    Button("Remove") {
+                        newPhoto = nil
+                        newPhotoPreview = nil
+                        removeCurrentPhoto = true
+                    }
+                    .buttonStyle(PhotoActionStyle(textColor: .red))
+                }
+                .disabled(isBusy)
+                .padding(10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .padding(.top, 8)
+        } else {
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                Label(isPreparingPhoto ? "Preparing photo…" : "Add photo", systemImage: "photo")
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 14)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(Color.black.opacity(0.2), style: StrokeStyle(lineWidth: 1.5, dash: [6]))
+                    )
+            }
+            .tint(.black)
+            .disabled(isBusy)
+            .padding(.top, 8)
+        }
+    }
+
+    private func loadPickedPhoto(_ item: PhotosPickerItem) async {
+        isPreparingPhoto = true
+        errorMessage = nil
+        defer {
+            isPreparingPhoto = false
+            pickerItem = nil
+        }
+        do {
+            guard let data = try await item.loadTransferable(type: Data.self),
+                  let jpeg = PhotoPrep.jpeg(from: data) else {
+                errorMessage = "Couldn't read that image."
+                return
+            }
+            guard jpeg.count <= NotesAPI.maxPhotoBytes else {
+                errorMessage = "That photo is too large (max 6 MB)."
+                return
+            }
+            newPhoto = jpeg
+            newPhotoPreview = UIImage(data: jpeg)
+            removeCurrentPhoto = false
+        } catch {
+            errorMessage = "Couldn't read that image."
         }
     }
 
@@ -120,22 +215,36 @@ struct NoteEditorView: View {
         isSaving = true
         Task {
             defer { isSaving = false }
+
+            let saved: Note
             do {
                 let input = NoteInput(title: trimmedTitle, content: content, color: color, pinned: pinned)
-                if let note {
-                    _ = try await NotesAPI.updateNote(id: note.id, input)
+                if let existing = savedNote {
+                    saved = try await NotesAPI.updateNote(id: existing.id, input)
                 } else {
-                    _ = try await NotesAPI.createNote(input)
+                    saved = try await NotesAPI.createNote(input)
                 }
-                dismiss() // back to the grid, which reloads
+                savedNote = saved
             } catch {
                 errorMessage = error.localizedDescription
+                return
+            }
+
+            do {
+                if let newPhoto {
+                    _ = try await NotesAPI.uploadPhoto(noteId: saved.id, jpeg: newPhoto)
+                } else if removeCurrentPhoto, saved.photoId != nil {
+                    _ = try await NotesAPI.removePhoto(noteId: saved.id)
+                }
+                dismiss()
+            } catch {
+                errorMessage = "Note saved, but the photo couldn't be updated: \(error.localizedDescription)"
             }
         }
     }
 
     private func delete() {
-        guard let note else { return }
+        guard let note = savedNote else { return }
         isDeleting = true
         Task {
             defer { isDeleting = false }
@@ -149,7 +258,6 @@ struct NoteEditorView: View {
     }
 }
 
-/// One color circle. The selected color gets a dark ring and a check mark.
 private struct ColorSwatch: View {
     let option: NoteColor
     let isSelected: Bool
@@ -174,5 +282,19 @@ private struct ColorSwatch: View {
         .buttonStyle(.plain)
         .accessibilityLabel(option.label)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+private struct PhotoActionStyle: ButtonStyle {
+    let textColor: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(textColor)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

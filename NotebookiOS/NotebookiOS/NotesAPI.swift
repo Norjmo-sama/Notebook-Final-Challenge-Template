@@ -2,29 +2,25 @@
 //  NotesAPI.swift
 //  NotebookiOS
 //
-//  Talks to the NestJS /notes endpoints, sending the Firebase ID token with every request.
-//
 
 import Foundation
 import FirebaseAuth
 
-/// A note as the API returns it.
 struct Note: Codable, Identifiable, Hashable {
     let id: String
     let title: String
     let content: String
     let color: NoteColor
     var pinned: Bool
+    let photoId: String?
     let createdAt: String
     let updatedAt: String
 
-    // MongoDB calls the id "_id"
     enum CodingKeys: String, CodingKey {
         case id = "_id"
-        case title, content, color, pinned, createdAt, updatedAt
+        case title, content, color, pinned, photoId, createdAt, updatedAt
     }
 
-    /// Falls back to the default color / not pinned if a field is missing or unknown.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decode(String.self, forKey: .id)
@@ -32,13 +28,12 @@ struct Note: Codable, Identifiable, Hashable {
         content = try values.decodeIfPresent(String.self, forKey: .content) ?? ""
         color = (try? values.decode(NoteColor.self, forKey: .color)) ?? .default
         pinned = try values.decodeIfPresent(Bool.self, forKey: .pinned) ?? false
+        photoId = try values.decodeIfPresent(String.self, forKey: .photoId)
         createdAt = try values.decode(String.self, forKey: .createdAt)
         updatedAt = try values.decode(String.self, forKey: .updatedAt)
     }
 }
 
-/// What we send when creating or updating a note. (No owner: the API takes it from the token.)
-/// Fields left as nil aren't sent, so NoteInput(pinned: true) only changes pinned.
 struct NoteInput: Encodable {
     var title: String? = nil
     var content: String? = nil
@@ -52,7 +47,6 @@ struct APIError: LocalizedError {
 }
 
 enum NotesAPI {
-    // The iOS Simulator shares the Mac's network, so localhost reaches NestJS directly.
     static let baseURL = URL(string: "http://localhost:3001")!
 
     static func listNotes() async throws -> [Note] {
@@ -67,18 +61,42 @@ enum NotesAPI {
         try decode(Note.self, from: try await send("/notes/\(id)", method: "PATCH", body: input))
     }
 
-    /// Pin or unpin: sends only { "pinned": ... }, so everything else is kept.
     static func setPinned(id: String, _ pinned: Bool) async throws -> Note {
         try await updateNote(id: id, NoteInput(pinned: pinned))
     }
 
     static func deleteNote(id: String) async throws {
-        _ = try await send("/notes/\(id)", method: "DELETE") // 204 No Content
+        _ = try await send("/notes/\(id)", method: "DELETE")
     }
 
-    // MARK: - Helpers
+    static let maxPhotoBytes = 6 * 1024 * 1024
 
-    /// Gets a fresh Firebase ID token for the logged-in user.
+    static func photoURL(_ photoId: String) -> URL {
+        baseURL.appending(path: "/photos/\(photoId)")
+    }
+
+    static func uploadPhoto(noteId: String, jpeg: Data) async throws -> Note {
+        let boundary = "PocketNotebook\(UUID().uuidString)"
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"photo\"; filename=\"photo.jpg\"\r\n".utf8))
+        body.append(Data("Content-Type: image/jpeg\r\n\r\n".utf8))
+        body.append(jpeg)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
+        let data = try await send(
+            "/notes/\(noteId)/photo",
+            method: "POST",
+            rawBody: body,
+            contentType: "multipart/form-data; boundary=\(boundary)"
+        )
+        return try decode(Note.self, from: data)
+    }
+
+    static func removePhoto(noteId: String) async throws -> Note {
+        try decode(Note.self, from: try await send("/notes/\(noteId)/photo", method: "DELETE"))
+    }
+
     private static func idToken() async throws -> String {
         guard let user = Auth.auth().currentUser else {
             throw APIError(message: "You're not logged in.")
@@ -94,16 +112,23 @@ enum NotesAPI {
         }
     }
 
-    /// Sends a request with "Authorization: Bearer <token>" and returns the body.
-    /// Throws an APIError with the server's message if the status isn't 2xx.
-    private static func send(_ path: String, method: String = "GET", body: NoteInput? = nil) async throws -> Data {
+    private static func send(
+        _ path: String,
+        method: String = "GET",
+        body: NoteInput? = nil,
+        rawBody: Data? = nil,
+        contentType: String? = nil
+    ) async throws -> Data {
         var request = URLRequest(url: baseURL.appending(path: path))
         request.httpMethod = method
-        request.timeoutInterval = 10
+        request.timeoutInterval = 20
         request.setValue("Bearer \(try await idToken())", forHTTPHeaderField: "Authorization")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(body)
+        } else if let rawBody {
+            request.setValue(contentType, forHTTPHeaderField: "Content-Type")
+            request.httpBody = rawBody
         }
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -118,7 +143,6 @@ enum NotesAPI {
         try JSONDecoder().decode(type, from: data)
     }
 
-    /// NestJS errors look like { "message": "..." } or { "message": ["...", "..."] }
     private static func errorMessage(from data: Data) -> String? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if let message = json["message"] as? String { return message }

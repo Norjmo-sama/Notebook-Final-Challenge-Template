@@ -2,13 +2,10 @@
 //  NotesView.swift
 //  NotebookiOS
 //
-//  The main screen: search, PINNED and NOTES sections, + to create, Log out.
-//
 
 import SwiftUI
 import FirebaseAuth
 
-/// Where the navigation stack can go from the notes screen.
 enum NoteRoute: Hashable {
     case new
     case edit(Note)
@@ -24,11 +21,8 @@ struct NotesView: View {
     @State private var search = ""
     @State private var path: [NoteRoute] = []
 
-    // As many columns as fit: 2 on iPhone, more on iPad / landscape
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
 
-    // Search (4.4): case-insensitive match on title or content, updated as you type.
-    // Then split into sections, so matches stay in their own section. Newest first in each.
     private var query: String { search.trimmingCharacters(in: .whitespaces) }
 
     private var matches: [Note] {
@@ -46,7 +40,7 @@ struct NotesView: View {
             content
                 .background(Color(.systemGroupedBackground))
                 .navigationTitle("Notes")
-                .searchable(text: $search, prompt: "Search notes") // the standard iOS search field
+                .searchable(text: $search, prompt: "Search notes")
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button("Log out", action: logOut)
@@ -70,7 +64,6 @@ struct NotesView: View {
                         NoteEditorView(note: note)
                     }
                 }
-                // Reloads on first show AND every time you come back from the editor
                 .onAppear {
                     Task { await loadNotes() }
                 }
@@ -102,7 +95,6 @@ struct NotesView: View {
                     .tint(Theme.brand)
             }
         } else if matches.isEmpty {
-            // Search found nothing
             ContentUnavailableView.search(text: query)
         } else {
             ScrollView {
@@ -119,7 +111,6 @@ struct NotesView: View {
                             .foregroundStyle(.secondary)
                     }
 
-                    // PINNED is hidden when there are no pinned notes
                     if !pinnedNotes.isEmpty {
                         section("PINNED", notes: pinnedNotes)
                     }
@@ -131,7 +122,7 @@ struct NotesView: View {
                 .padding(.top, 8)
                 .padding(.bottom, 20)
             }
-            .refreshable { await loadNotes() } // pull down to refresh
+            .refreshable { await loadNotes() }
         }
     }
 
@@ -165,7 +156,6 @@ struct NotesView: View {
         }
     }
 
-    /// Pin button on a card (4.3): move the note right away, then save it through the API.
     private func togglePin(_ note: Note) {
         let before = notes
         pinError = nil
@@ -179,7 +169,7 @@ struct NotesView: View {
                     notes[index] = saved
                 }
             } catch {
-                notes = before // undo if saving failed
+                notes = before
                 pinError = error.localizedDescription
             }
         }

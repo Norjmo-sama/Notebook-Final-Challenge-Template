@@ -56,7 +56,6 @@ struct RegisterView: View {
     }
 
     private func createAccount() {
-        // Validate before calling Firebase
         let trimmedEmail = email.trimmingCharacters(in: .whitespaces)
         if trimmedEmail.isEmpty {
             errorMessage = "Please enter your email address."
@@ -73,7 +72,6 @@ struct RegisterView: View {
 
         errorMessage = nil
         isLoading = true
-        // Creates the account AND signs the user in
         Auth.auth().createUser(withEmail: trimmedEmail, password: password) { _, error in
             isLoading = false
             guard let error else {
@@ -82,9 +80,9 @@ struct RegisterView: View {
             }
             // Firebase Auth error codes
             switch (error as NSError).code {
-            case 17007: errorMessage = "An account with this email already exists."   // emailAlreadyInUse
-            case 17008: errorMessage = "Please enter a valid email address."           // invalidEmail
-            case 17026: errorMessage = "Password must be at least 6 characters."       // weakPassword
+            case 17007: errorMessage = "An account with this email already exists."
+            case 17008: errorMessage = "Please enter a valid email address."
+            case 17026: errorMessage = "Password must be at least 6 characters."
             default: errorMessage = "Couldn't create account. Please try again."
             }
         }
